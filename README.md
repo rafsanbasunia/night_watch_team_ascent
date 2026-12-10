@@ -7,10 +7,11 @@ Real-time fraud rule engine for **BYTE CITY AI Hackathon, Mission 01** (RUET CSE
 | Item | Value |
 |---|---|
 | Base URL | https://nightwatch.teamascent.xyz |
+| Live replay page | https://nightwatch.teamascent.xyz/docs — tick the test nights to replay and see each raw request and response |
 | Health check | `GET https://nightwatch.teamascent.xyz/health` → `200 {"status":"ok"}` |
-| Deployed commit | `f356a6ed65d0af8cba93102d94e237ff2042a324` |
+| Deployed commit | `ba07735e2a83a17a4412b3874f521aae9bbb86e6` |
 
-Commits after the deployed one change only this README and test fixtures under `tests/`; the running code is exactly the deployed commit (`git diff f356a6e HEAD -- app deploy requirements.txt` is empty).
+Commits after the deployed one change only this README and test fixtures under `tests/`; the running code is exactly the deployed commit (`git diff ba07735 HEAD -- app deploy requirements.txt` is empty).
 
 One HTTP service with two endpoints:
 
@@ -31,6 +32,7 @@ One HTTP service with two endpoints:
 | `app/features.py` | Computes any fact or feature for an event from the night's history. |
 | `app/evaluator.py` | Evaluates compiled rules with the language's strict type and missing-value rules. |
 | `app/compiler.py` | Turns each rule's English text into an exact condition tree with an LLM, then checks the result in code. |
+| `app/docs_page.py` | `GET /docs`: a browser page that replays the test nights against `/decide` and shows the raw JSON. |
 
 The LLM is used only when a ruleset arrives (`SESSION_START`, `RULES_UPDATE`). Every decision after that is made by deterministic code. All state is kept in memory, per `session_id`.
 
