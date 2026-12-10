@@ -1,0 +1,47 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Public base URL to replay Night 0 against (optional)"
+        required: false
+        default: ""
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: Run tests
+        # The live compiler tests need the key and skip themselves without it.
+        # Only one matrix leg gets the key, so each run calls the API once.
+        env:
+          DEEPSEEK_API_KEY: ${{ matrix.python-version == '3.12' && secrets.DEEPSEEK_API_KEY || '' }}
+        run: python -m pytest -q
+
+  replay:
+    # Manual only: Actions tab -> tests -> Run workflow, with the deployed URL.
+    if: github.event_name == 'workflow_dispatch' && inputs.base_url != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install httpx
+      - name: Replay Night 0 against the deployed service
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+        run: python scripts/replay.py "$BASE_URL"
