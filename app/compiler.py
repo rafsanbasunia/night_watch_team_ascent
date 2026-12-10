@@ -22,6 +22,7 @@ from typing import Any, Optional
 
 import httpx
 
+from . import security
 from .registry import BUILTINS, EVENT_PATHS, REGISTRY, FeatureSpec, is_known_fact
 
 OPS = ("eq", "neq", "gt", "gte", "lt", "lte", "in", "not_in", "contains_any", "is_missing")
@@ -626,6 +627,8 @@ async def _compile_text(text: str, deadline: float) -> Optional[dict]:
             for d in done:
                 res = None if d.cancelled() or d.exception() else d.result()
                 if res is not None:
+                    if len(_CACHE) >= security.MAX_COMPILE_CACHE:
+                        _CACHE.clear()
                     _CACHE[text] = res
                     return res
                 failed = True
@@ -668,6 +671,11 @@ async def compile_ruleset(rules_obj: dict, budget_s: float) -> Optional[dict]:
         base = {"version": rules_obj.get("version"), "default": rules_obj.get("default")}
         rules = rules_obj.get("rules") or []
         enabled = [r for r in rules if isinstance(r, dict) and r.get("enabled") is True]
+        # cost guards: never send an unbounded number of rules, or an oversized text, to the LLM
+        enabled = [r for r in enabled if isinstance(r.get("text"), str)
+                   and len(r["text"]) <= security.MAX_RULE_TEXT_CHARS][:security.MAX_RULES_PER_RULESET]
+        if not enabled and any(isinstance(r, dict) and r.get("enabled") is True for r in rules):
+            return None
         if not enabled:
             return {**base, "rules": []}
 

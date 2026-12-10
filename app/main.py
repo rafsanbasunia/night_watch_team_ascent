@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from . import compiler, docs_page
+from . import compiler, docs_page, security
 from .sequencer import SESSIONS, submit
 from .validation import parse_and_validate
 
@@ -47,17 +47,21 @@ async def health():
 @app.get("/docs")
 async def docs():
     """Browser page that replays test nights against /decide and shows raw JSON."""
-    return HTMLResponse(docs_page.PAGE, headers={"cache-control": "no-store"})
+    if not security.DOCS_ENABLED:
+        return JSONResponse({"error": "NOT_FOUND"}, status_code=404)
+    return HTMLResponse(docs_page.PAGE, headers=security.DOCS_HEADERS)
 
 
 @app.get("/docs/nights")
 async def docs_nights():
+    if not security.DOCS_ENABLED:
+        return JSONResponse({"error": "NOT_FOUND"}, status_code=404)
     return JSONResponse(docs_page.night_list(), headers={"cache-control": "no-store"})
 
 
 @app.get("/docs/nights/{name}")
 async def docs_night(name: str):
-    night = docs_page.NIGHTS.get(name)
+    night = docs_page.NIGHTS.get(name) if security.DOCS_ENABLED else None
     if night is None:
         return JSONResponse({"error": "NOT_FOUND"}, status_code=404)
     return JSONResponse(night, headers={"cache-control": "no-store"})
@@ -66,13 +70,25 @@ async def docs_night(name: str):
 @app.post("/decide")
 async def decide(request: Request):
     try:
-        raw = await request.body()
-        event, err = parse_and_validate(raw, SESSIONS)
+        # Abuse limits. None of them can trigger on a real night (see security.py).
+        if not security.token_ok(request):
+            return JSONResponse({"error": "UNAUTHORIZED"}, status_code=401, headers=security.API_HEADERS)
+        if not security.limiter.allow(security.client_address(request)):
+            return JSONResponse({"error": "RATE_LIMITED"}, status_code=429, headers=security.API_HEADERS)
+        declared = request.headers.get("content-length")
+        if declared is not None and declared.isdigit() and int(declared) > security.MAX_BODY_BYTES:
+            return JSONResponse({"error": "PAYLOAD_TOO_LARGE"}, status_code=413, headers=security.API_HEADERS)
+        raw = bytearray()
+        async for chunk in request.stream():            # stop reading as soon as the limit is passed
+            raw.extend(chunk)
+            if len(raw) > security.MAX_BODY_BYTES:
+                return JSONResponse({"error": "PAYLOAD_TOO_LARGE"}, status_code=413, headers=security.API_HEADERS)
+        event, err = parse_and_validate(bytes(raw), SESSIONS)
         if err is not None:
-            return JSONResponse({"error": err}, status_code=400)
+            return JSONResponse({"error": err}, status_code=400, headers=security.API_HEADERS)
         key = canonical(event)
         status, body = await submit(event, key)
-        return JSONResponse(body, status_code=status)
+        return JSONResponse(body, status_code=status, headers=security.API_HEADERS)
     except Exception:  # noqa: BLE001
         log.exception("unhandled error in /decide")
         return JSONResponse({"error": "INTERNAL"}, status_code=500)

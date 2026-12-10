@@ -11,7 +11,7 @@ import logging
 import time
 from typing import Optional
 
-from . import compiler
+from . import compiler, security
 from .core import Session, apply
 
 log = logging.getLogger("nightwatch")
@@ -39,6 +39,7 @@ class Runner:
         self.pending: dict[int, Pending] = {}
         self.wake = asyncio.Event()
         self.task: Optional[asyncio.Task] = None
+        self.last_seen = time.monotonic()
 
     @property
     def accounts(self) -> dict:
@@ -58,8 +59,11 @@ async def submit(event: dict, key: str) -> tuple[int, dict]:
     r = SESSIONS.get(sid)
     if r is None:
         # validation guarantees this is a SESSION_START
+        if len(SESSIONS) >= security.MAX_SESSIONS and not _evict_idle():
+            return 503, {"error": "SERVER_BUSY"}
         r = Runner(Session(sid, event.get("config") or {}))
         SESSIONS[sid] = r
+    r.last_seen = time.monotonic()
 
     done = r.done.get(seq)
     if done is not None:
@@ -76,6 +80,10 @@ async def submit(event: dict, key: str) -> tuple[int, dict]:
     if seq < r.next_seq:
         return 409, {"error": "STALE_SEQ"}
 
+    # flood guards: far above any real night
+    if len(r.pending) >= security.MAX_PENDING_PER_SESSION or len(r.done) >= security.MAX_EVENTS_PER_SESSION:
+        return 429, {"error": "SESSION_LIMIT"}
+
     loop = asyncio.get_running_loop()
     p = Pending(key, event, loop.create_future())
     if etype == "SESSION_START":
@@ -90,6 +98,17 @@ async def submit(event: dict, key: str) -> tuple[int, dict]:
         r.task = asyncio.create_task(_drain(r))
     # shield: a client that disconnects must not cancel the shared result
     return await asyncio.shield(p.future)
+
+
+def _evict_idle() -> bool:
+    """Free memory by dropping nights nobody has touched for a long time and that
+    have nothing waiting. Returns True if there is room for a new night."""
+    cutoff = time.monotonic() - security.SESSION_IDLE_EVICT_S
+    for sid in [s for s, r in SESSIONS.items() if r.last_seen < cutoff and not r.pending]:
+        r = SESSIONS.pop(sid)
+        if r.task is not None:
+            r.task.cancel()
+    return len(SESSIONS) < security.MAX_SESSIONS
 
 
 async def _drain(r: Runner) -> None:
