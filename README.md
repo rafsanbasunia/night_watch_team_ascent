@@ -8,9 +8,9 @@ Real-time fraud rule engine for **BYTE CITY AI Hackathon, Mission 01** (RUET CSE
 |---|---|
 | Base URL | https://nightwatch.teamascent.xyz |
 | Health check | `GET https://nightwatch.teamascent.xyz/health` → `200 {"status":"ok"}` |
-| Deployed commit | `e45674108112ac34410b2acf40198fcd229a7ae9` |
+| Deployed commit | `1fbebd6702a2a3649ebb9327b127d62d1607ee7e` |
 
-Commits after the deployed one change only this README and test fixtures under `tests/`; the running code is exactly the deployed commit (`git diff e456741 HEAD -- app deploy requirements.txt` is empty).
+Commits after the deployed one change only this README and test fixtures under `tests/`; the running code is exactly the deployed commit (`git diff 1fbebd6 HEAD -- app deploy requirements.txt` is empty).
 
 One HTTP service with two endpoints:
 
@@ -94,7 +94,8 @@ Replayable nights (same format as the published Night 0), for `scripts/replay.py
 | `tests/night0.json` | The published practice night, with the organisers' expected answers |
 | `tests/night1.json` | Card testing, a fraud verdict marking a payee, freeze, hold capacity, a rules update |
 | `tests/night2.json` | The rule language's traps (type mismatch, undefined facts, `not` over a missing fact, empty lists, Bangla text) plus duplicates, a dropped event and an invalid event |
-| `tests/night3_last.json`, `tests/night3_strictest.json` | Several rules with different decisions matching one event, under each combine policy |
+| `tests/night3_strictest.json` | Several rules with different decisions matching one event (the deployed behaviour) |
+| `tests/night3_last.json` | The same night under the alternative `COMBINE_POLICY=last`; it does not match the deployed service |
 
 Expected answers in `night1`–`night3` were worked out by hand from the problem statement; they are ours, not the organisers'.
 
