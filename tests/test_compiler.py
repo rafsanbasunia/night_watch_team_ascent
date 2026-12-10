@@ -472,3 +472,17 @@ def test_live_single_call_latency():
     print("\n[latency] single calls: " + ", ".join(f"{d:.2f}s{'' if ok else '(fail)'}" for d, ok in res))
     print(f"[latency] p50 {statistics.median(lat):.2f}s  max {max(lat):.2f}s  over3s/failed {sum(1 for _, ok in res if not ok)}/{len(res)}")
     assert any(ok for _, ok in res)
+
+
+def test_freeze_in_another_form_uses_the_models_reading():
+    raw = {"when": {"fact": "event.amount", "op": "gte", "value": 5},
+           "then": {"decision": "DECLINE", "reason": "MULE_ACTIVITY", "freeze": True}, "stop": True}
+    varied = "If the amount is 5 Taka or more, decline it as mule activity, freezing the account, and don't check any further rules."
+    assert compiler.finalize(varied, raw)["then"]["freeze"] is True
+    assert compiler.finalize(varied, {**raw, "then": {**raw["then"], "freeze": False}})["then"]["freeze"] is False
+    plain = "If the amount is 5 Taka or more, decline it as mule activity and don't check any further rules."
+    assert compiler.finalize(plain, raw)["then"]["freeze"] is False      # the word is not said at all
+    fixed = "If the amount is 5 Taka or more, decline it as mule activity, freeze the account, and don't check any further rules."
+    assert compiler.finalize(fixed, {**raw, "then": {**raw["then"], "freeze": False}})["then"]["freeze"] is True
+    hold = "If the amount is 5 Taka or more, hold it for the analysts as mule activity and keep checking the rest."
+    assert compiler.finalize(hold, raw)["then"]["freeze"] is False       # freeze only exists on DECLINE

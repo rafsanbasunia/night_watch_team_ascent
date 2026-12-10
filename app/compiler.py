@@ -411,6 +411,12 @@ def derive_outcome(text: str) -> dict:
     }
 
 
+def _freeze_hint(text: str) -> bool:
+    """True when the word is said in another form ("freezing the account", "frozen")."""
+    t = _QUOTED.sub(" ", text or "").lower()
+    return re.search(r"\bfr(eez|oz)", t) is not None
+
+
 # --------------------------------------------------------------------------
 # Tree normalisation / checks
 # --------------------------------------------------------------------------
@@ -551,7 +557,10 @@ def finalize(rule_text: str, raw: Any) -> Optional[dict]:
             reason = reason.upper()
         if decision not in DECISIONS or reason not in REASONS or not isinstance(stop, bool):
             return None
-        freeze = bool(found["freeze_said"] and decision == "DECLINE")
+        # "freeze the account" is the fixed wording. If the word appears in another
+        # form, trust the model's reading of it; with no such word there is no freeze.
+        freeze_said = found["freeze_said"] or (_freeze_hint(rule_text) and then.get("freeze") is True)
+        freeze = bool(freeze_said and decision == "DECLINE")
         return {
             "when": when,
             "then": {"decision": decision, "reason": reason, "freeze": freeze},
