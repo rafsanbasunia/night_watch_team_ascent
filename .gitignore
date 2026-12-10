@@ -1,0 +1,7 @@
+test.md
+*plan*.md
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
