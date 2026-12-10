@@ -267,23 +267,27 @@ def _multi():
               rule("E", 5, decision="APPROVE", reason="NONE"))
 
 
-def test_combine_last_default():
+def test_combine_last(monkeypatch):
+    monkeypatch.setenv("COMBINE_POLICY", "last")
     decision, reasons, matched = evaluate_rules(_multi(), get)
     assert decision == "APPROVE"
     assert reasons == ["ACCOUNT_TAKEOVER", "MULE_ACTIVITY", "CARD_TESTING", "ACCOUNT_TAKEOVER", "NONE"]
     assert ids(matched) == ["A", "B", "C", "D", "E"]
 
 
-def test_combine_last_explicit(monkeypatch):
-    monkeypatch.setenv("COMBINE_POLICY", "last")
-    assert evaluate_rules(_multi(), get)[0] == "APPROVE"
+def test_combine_strictest_is_the_default():
+    decision, reasons, matched = evaluate_rules(_multi(), get)
+    assert decision == "DECLINE"
+    assert reasons == ["ACCOUNT_TAKEOVER", "CARD_TESTING", "ACCOUNT_TAKEOVER"]
+    assert ids(matched) == ["A", "B", "C", "D", "E"]
 
 
 def test_combine_strictest(monkeypatch):
     monkeypatch.setenv("COMBINE_POLICY", "strictest")
     decision, reasons, matched = evaluate_rules(_multi(), get)
     assert decision == "DECLINE"
-    assert reasons == ["ACCOUNT_TAKEOVER", "CARD_TESTING"]
+    # one reason per matched rule that carries the winning decision, in order
+    assert reasons == ["ACCOUNT_TAKEOVER", "CARD_TESTING", "ACCOUNT_TAKEOVER"]
     assert ids(matched) == ["A", "B", "C", "D", "E"]
     out = evaluate_rules(rs(rule("A", 1, decision="APPROVE", reason="NONE"),
                             rule("B", 2, decision="HOLD", reason="MULE_ACTIVITY"),
@@ -295,7 +299,7 @@ def test_combine_strictest(monkeypatch):
 
 def test_policy_read_at_call_time(monkeypatch):
     two = rs(rule("A", 1, decision="DECLINE", reason="CARD_TESTING"), rule("B", 2, decision="HOLD"))
-    assert evaluate_rules(two, get)[0] == "HOLD"
+    assert evaluate_rules(two, get)[:2] == ("DECLINE", ["CARD_TESTING"])
     monkeypatch.setenv("COMBINE_POLICY", "strictest")
     assert evaluate_rules(two, get)[0] == "DECLINE"
     monkeypatch.setenv("COMBINE_POLICY", "last")

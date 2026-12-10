@@ -53,7 +53,7 @@ Run with **one worker and one instance**: each night's state lives in the proces
 | `DEEPSEEK_API_KEY` | – | Key for the rule compiler (required) |
 | `DEEPSEEK_MODEL` | `deepseek-flash` | Model id |
 | `DEEPSEEK_BASE_URL` | `https://api.deepseek.com` | API base URL |
-| `COMBINE_POLICY` | `last` | How several matched rules combine: `last` or `strictest` |
+| `COMBINE_POLICY` | `strictest` | How several matched rules combine: `strictest` or `last` |
 
 ### Docker
 
@@ -103,10 +103,10 @@ The same tests run on GitHub Actions (`.github/workflows/tests.yml`) for Python 
 ## Design decisions and assumptions
 
 - **Ordering.** Events are buffered and applied strictly in `seq` order. A missing event is waited for until the oldest waiting event has been held for `gap_timeout_ms`; then the gap is given up and a late copy gets `409 STALE_SEQ`.
-- **Duplicates.** A delivery is identified by its whole JSON payload. The same payload gets the stored answer; a different payload at a known `seq` gets `409 PAYLOAD_MISMATCH`.
+- **Duplicates.** A delivery is identified by its JSON payload without `received_at`, which may differ between copies. The same payload gets the stored answer; a different payload at a known `seq` gets `409 PAYLOAD_MISMATCH`.
 - **Rule compilation.** One LLM call per enabled rule, in parallel, with a time budget below the 8-second limit. Code then re-derives the outcome from the fixed outcome words, checks every feature's window against the keyword table (anything the table does not define is treated as a missing fact), and validates the tree's shape. Compiled rules are cached by exact text.
 - **Partial compilation.** Rules that compile are installed even if another rule in the same ruleset fails; `422 COMPILATION_FAILED` is returned only when no enabled rule compiled.
-- **Several matching rules.** The documents do not say how the decisions of several matched rules combine. We assume the last matched rule decides and `reason_codes` lists one reason per matched rule in evaluation order (`COMBINE_POLICY=last`). `strictest` is implemented as the alternative.
+- **Several matching rules.** The strictest decision among the matched rules wins (`DECLINE` > `HOLD` > `APPROVE`). `reason_codes` lists the reasons of the matched rules that carry the winning decision, in evaluation order; `matched_rules` lists every matched rule.
 - **State.** In memory, one process. A restart loses the nights in progress, so the service runs as a single worker that is never restarted during evaluation.
 
 ## Tech stack and credits

@@ -30,8 +30,13 @@ app = FastAPI(title="Night Watch", docs_url=None, redoc_url=None, openapi_url=No
 
 
 def canonical(event: dict) -> str:
-    """Identity of a delivery: the whole payload, key order ignored."""
-    return json.dumps(event, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    """Identity of a delivery: the whole payload except `received_at`, key order ignored.
+
+    A duplicate has the same session_id, seq and payload, but its received_at
+    may differ (organisers' clarification), so that field is left out.
+    """
+    payload = {k: v for k, v in event.items() if k != "received_at"}
+    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
 @app.get("/health")

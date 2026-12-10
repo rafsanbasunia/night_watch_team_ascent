@@ -46,7 +46,7 @@ async def fake_compile(rules_obj, budget_s):
 @pytest.fixture(autouse=True)
 def stub_compiler(monkeypatch):
     monkeypatch.setattr(compiler, "compile_ruleset", fake_compile)
-    monkeypatch.setenv("COMBINE_POLICY", "last")
+    monkeypatch.delenv("COMBINE_POLICY", raising=False)
 
 
 def client():
@@ -163,7 +163,7 @@ def test_core_semantics_in_order():
         assert (b[5]["decision"], b[5]["balance_after"]) == ("APPROVE", 0)
         assert (b[6]["decision"], b[6]["balance_after"]) == ("APPROVE", 1300)
         assert (b[7]["decision"], b[7]["reason_codes"], b[7]["matched_rules"], b[7]["balance_after"]) == (
-            "DECLINE", ["MULE_ACTIVITY", "ACCOUNT_TAKEOVER"], ["R-HOLD", "R-DECL"], 1300)
+            "DECLINE", ["ACCOUNT_TAKEOVER"], ["R-HOLD", "R-DECL"], 1300)
         assert b[7]["actions"] == [{"type": "FREEZE", "account_id": "A-1"}]
         assert (b[8]["decision"], b[8]["reason_codes"], b[8]["matched_rules"]) == (
             "DECLINE", ["ACCOUNT_FROZEN"], [])
@@ -240,6 +240,19 @@ def test_burst_on_one_account_and_isolation():
                 assert decisions == ["APPROVE"] * 10 + ["DECLINE"] * 20
                 assert [x[1]["balance_after"] for _, x in mine][:10] == list(range(900, -1, -100))
                 assert mine[10][1][1]["reason_codes"] == ["INSUFFICIENT_FUNDS"]
+    asyncio.run(go())
+
+
+def test_duplicate_with_different_received_at():
+    async def go():
+        async with client() as c:
+            e = night("DUP-1")
+            assert (await post(c, e[0]))[0] == 200
+            first = await post(c, e[1])
+            again = dict(e[1], received_at="2026-12-10T23:59:59+06:00")
+            assert await post(c, again) == first            # same event, later received_at
+            changed = dict(e[1], amount=101)
+            assert await post(c, changed) == (409, {"error": "PAYLOAD_MISMATCH"})
     asyncio.run(go())
 
 

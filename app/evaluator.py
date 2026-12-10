@@ -120,15 +120,14 @@ def collect_facts(cond: dict) -> list:
 
 def combine(matched: list, policy: str):
     """(decision, reason_codes) for a non-empty list of matched rules."""
-    if policy == "strictest":
-        decision = max((r["then"]["decision"] for r in matched),
-                       key=lambda d: SEVERITY.get(d, -1))
-        reasons: list = []
-        for r in matched:
-            if r["then"]["decision"] == decision and r["then"]["reason"] not in reasons:
-                reasons.append(r["then"]["reason"])
-        return decision, reasons
-    return matched[-1]["then"]["decision"], [r["then"]["reason"] for r in matched]
+    if policy == "last":
+        return matched[-1]["then"]["decision"], [r["then"]["reason"] for r in matched]
+    # strictest (organisers' clarification): DECLINE > HOLD > APPROVE, and
+    # reason_codes holds the reason of each matched rule whose decision is the
+    # winning one, in evaluation order.
+    decision = max((r["then"]["decision"] for r in matched),
+                   key=lambda d: SEVERITY.get(d, -1))
+    return decision, [r["then"]["reason"] for r in matched if r["then"]["decision"] == decision]
 
 
 def evaluate_rules(ruleset: dict, get_fact):
@@ -144,6 +143,6 @@ def evaluate_rules(ruleset: dict, get_fact):
     if not matched:
         default = ruleset.get("default") or {}
         return default.get("decision", "APPROVE"), [default.get("reason", "NONE")], []
-    policy = os.environ.get("COMBINE_POLICY", "last").strip().lower()
+    policy = os.environ.get("COMBINE_POLICY", "strictest").strip().lower()
     decision, reasons = combine(matched, policy)
     return decision, reasons, matched
