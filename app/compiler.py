@@ -34,7 +34,9 @@ REASONS = (
 MAX_DEPTH = 5            # nesting levels of all / any / not
 HTTP_TIMEOUT_S = 3.0     # per call
 MAX_TOKENS = 1500
-MAX_CALLS = 3            # first call + one retry + one hedge, per rule
+MAX_CALLS = 3            # calls in flight at once, per rule
+MAX_ATTEMPTS = 8         # calls in total, per rule, while the budget lasts
+RETRY_PAUSE_S = 0.3      # pause before retrying after a failed call
 HEDGE_S = 1.5            # start a parallel call when the previous one is this slow
 _MIN_ATTEMPT_S = 0.25   # do not start an attempt with less time than this
 _SAFETY_S = 0.05         # returned this long before the budget ends
@@ -590,28 +592,38 @@ async def _compile_text(text: str, deadline: float) -> Optional[dict]:
 
     pending: set = set()
     launched = 0
-    next_hedge = 0.0
+    next_launch = 0.0       # earliest time the next call may start
     try:
         while True:
             now = time.monotonic()
-            can_launch = launched < MAX_CALLS and deadline - now >= _MIN_ATTEMPT_S
-            if can_launch and (not pending or now >= next_hedge):
+            can_launch = (launched < MAX_ATTEMPTS and len(pending) < MAX_CALLS
+                          and deadline - now >= _MIN_ATTEMPT_S)
+            if can_launch and now >= next_launch:
                 pending.add(asyncio.ensure_future(attempt()))
                 launched += 1
-                next_hedge = now + HEDGE_S
-                can_launch = launched < MAX_CALLS
-            if not pending:
+                next_launch = now + HEDGE_S
+                continue
+            if not pending and not can_launch:
                 return None
             wait_s = deadline - now
             if can_launch:
-                wait_s = min(wait_s, next_hedge - now)
+                wait_s = min(wait_s, next_launch - now)
+            if not pending:
+                await asyncio.sleep(max(wait_s, 0.01))
+                continue
             done, pending = await asyncio.wait(
                 pending, timeout=max(wait_s, 0.01), return_when=asyncio.FIRST_COMPLETED)
+            failed = False
             for d in done:
                 res = None if d.cancelled() or d.exception() else d.result()
                 if res is not None:
                     _CACHE[text] = res
                     return res
+                failed = True
+            if failed:
+                # a call failed (provider error, blank or invalid answer): try again
+                # after a short pause instead of waiting out the hedge delay
+                next_launch = min(next_launch, time.monotonic() + RETRY_PAUSE_S)
             if not done and time.monotonic() >= deadline:
                 return None
     finally:

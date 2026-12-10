@@ -228,7 +228,8 @@ def test_all_fail_returns_none(monkeypatch):
            "rules": [{"id": "A", "priority": 1, "enabled": True, "text": "t1 " + TEXT_OK},
                      {"id": "B", "priority": 2, "enabled": True, "text": "t2 " + TEXT_OK}]}
     assert asyncio.run(compiler.compile_ruleset(obj, 2.0)) is None
-    assert len(calls) == 2 * compiler.MAX_CALLS
+    # each of the two rules is retried until its attempts or the budget run out
+    assert 2 * compiler.MAX_CALLS <= len(calls) <= 2 * compiler.MAX_ATTEMPTS
     assert compiler._CACHE == {}
 
 
@@ -261,7 +262,8 @@ def test_partial_success_retry_cache_and_disabled(monkeypatch):
     n = len(calls)
     out2 = asyncio.run(compiler.compile_ruleset(obj, 2.0))
     assert [r["id"] for r in out2["rules"]] == ["A", "C"]
-    assert len(calls) == n + compiler.MAX_CALLS      # only the failed rule is tried again; successes come from the cache
+    # only the failed rule is tried again; successes come from the cache
+    assert compiler.MAX_CALLS <= len(calls) - n <= compiler.MAX_ATTEMPTS
 
 
 def test_returns_within_budget_and_never_raises(monkeypatch):
