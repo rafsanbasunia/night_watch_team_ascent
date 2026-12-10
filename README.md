@@ -9,9 +9,9 @@ Real-time fraud rule engine for **BYTE CITY AI Hackathon, Mission 01** (RUET CSE
 | Base URL | https://nightwatch.teamascent.xyz |
 | Live replay page | https://nightwatch.teamascent.xyz/docs — tick the test nights to replay and see each raw request and response |
 | Health check | `GET https://nightwatch.teamascent.xyz/health` → `200 {"status":"ok"}` |
-| Deployed commit | `ba07735e2a83a17a4412b3874f521aae9bbb86e6` |
+| Deployed commit | `336b0988a0a8713022d85abec5fc8d6448464060` |
 
-Commits after the deployed one change only this README and test fixtures under `tests/`; the running code is exactly the deployed commit (`git diff ba07735 HEAD -- app deploy requirements.txt` is empty).
+Commits after the deployed one change only this README and test fixtures under `tests/`; the running code is exactly the deployed commit (`git diff 336b098 HEAD -- app deploy requirements.txt` is empty).
 
 **Built to stay up as a public API.** The grader needs open access, so instead of locking the door the service limits what an open door can cost: request-size caps, memory caps per night and across nights, cost caps on every LLM call, checked LLM output that is never executed, customer data that never leaves the server, and a hardened `/docs` page. Details in [API security](#api-security).
 
