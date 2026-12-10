@@ -8,9 +8,9 @@ Real-time fraud rule engine for **BYTE CITY AI Hackathon, Mission 01** (RUET CSE
 |---|---|
 | Base URL | https://nightwatch.teamascent.xyz |
 | Health check | `GET https://nightwatch.teamascent.xyz/health` → `200 {"status":"ok"}` |
-| Deployed commit | `1fbebd6702a2a3649ebb9327b127d62d1607ee7e` |
+| Deployed commit | `f356a6ed65d0af8cba93102d94e237ff2042a324` |
 
-Commits after the deployed one change only this README and test fixtures under `tests/`; the running code is exactly the deployed commit (`git diff 1fbebd6 HEAD -- app deploy requirements.txt` is empty).
+Commits after the deployed one change only this README and test fixtures under `tests/`; the running code is exactly the deployed commit (`git diff f356a6e HEAD -- app deploy requirements.txt` is empty).
 
 One HTTP service with two endpoints:
 
