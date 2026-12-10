@@ -7,9 +7,9 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
-from . import compiler
+from . import compiler, docs_page
 from .sequencer import SESSIONS, submit
 from .validation import parse_and_validate
 
@@ -42,6 +42,25 @@ def canonical(event: dict) -> str:
 @app.get("/health")
 async def health():
     return JSONResponse({"status": "ok"})
+
+
+@app.get("/docs")
+async def docs():
+    """Browser page that replays test nights against /decide and shows raw JSON."""
+    return HTMLResponse(docs_page.PAGE, headers={"cache-control": "no-store"})
+
+
+@app.get("/docs/nights")
+async def docs_nights():
+    return JSONResponse(docs_page.night_list(), headers={"cache-control": "no-store"})
+
+
+@app.get("/docs/nights/{name}")
+async def docs_night(name: str):
+    night = docs_page.NIGHTS.get(name)
+    if night is None:
+        return JSONResponse({"error": "NOT_FOUND"}, status_code=404)
+    return JSONResponse(night, headers={"cache-control": "no-store"})
 
 
 @app.post("/decide")
