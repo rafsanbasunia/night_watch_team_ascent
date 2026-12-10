@@ -1,0 +1,16 @@
+[Unit]
+Description=Night Watch rule engine (BYTE CITY Mission 01)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/opt/nightwatch
+EnvironmentFile=/etc/nightwatch.env
+# One worker: every night's state lives in this process's memory.
+ExecStart=/opt/nightwatch/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access-log
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target

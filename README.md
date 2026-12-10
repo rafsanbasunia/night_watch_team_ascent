@@ -52,6 +52,16 @@ docker build -t night-watch .
 docker run -p 8000:8000 --env-file .env night-watch
 ```
 
+### Deployment
+
+The service runs on a single VPS (Ubuntu 24.04) at **https://nightwatch.teamascent.xyz**.
+
+- `deploy/nightwatch.service` — systemd unit: one Uvicorn worker bound to `127.0.0.1:8000`, restarted if it ever exits.
+- `deploy/Caddyfile` — [Caddy](https://caddyserver.com/) terminates HTTPS and proxies to the service.
+- The DeepSeek key is read from `/etc/nightwatch.env` on the server and is not in this repository.
+
+Check a deployment from outside with `python scripts/replay.py https://nightwatch.teamascent.xyz`.
+
 ### Tests
 
 ```bash
@@ -64,6 +74,7 @@ python -m pytest -q
 ## Tech stack and credits
 
 - Python, [FastAPI](https://fastapi.tiangolo.com/), [Uvicorn](https://www.uvicorn.org/), [httpx](https://www.python-httpx.org/), [pytest](https://pytest.org/)
+- [Caddy](https://caddyserver.com/) as the HTTPS reverse proxy
 - LLM API: [DeepSeek](https://api-docs.deepseek.com/) (`deepseek-flash`, served by DeepSeek V4.1 Flash), used to translate rule text into the rule language
 
 ## AI tools used
