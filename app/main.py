@@ -1,19 +1,32 @@
 """Night Watch HTTP service: GET /health and POST /decide."""
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from . import compiler
 from .sequencer import SESSIONS, submit
 from .validation import parse_and_validate
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("nightwatch")
 
-app = FastAPI(title="Night Watch", docs_url=None, redoc_url=None, openapi_url=None)
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Open the keep-alive connection to the LLM in the background so the first
+    # ruleset does not pay for a cold start. /health never waits for it.
+    task = asyncio.create_task(compiler.warmup())
+    yield
+    task.cancel()
+
+
+app = FastAPI(title="Night Watch", docs_url=None, redoc_url=None, openapi_url=None,
+              lifespan=lifespan)
 
 
 def canonical(event: dict) -> str:
