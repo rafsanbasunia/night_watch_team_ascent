@@ -444,13 +444,15 @@ def resolve_feature(name: str, window_min: Any, includes_current: Any) -> Option
         return None
     fam = _family(spec)
     cands = [k for k, s in REGISTRY.items() if s.window == window_min and _family(s) == fam]
-    if includes_current is None:
-        plain = [k for k in cands if not REGISTRY[k].includes_current]
-        cands = plain or cands
-    elif isinstance(includes_current, bool):
-        cands = [k for k in cands if REGISTRY[k].includes_current == includes_current]
-    else:
-        return None
+    # The current-event rule only decides between two rows that are otherwise the
+    # same (f.out_sum_30m / f.out_sum_30m_inc, f.payers_60m / f.senders_to_cp_60m).
+    # When the table has a single row for this meaning and window, that row is the
+    # one the text names, however the model reported includes_current.
+    if len(cands) > 1:
+        if isinstance(includes_current, bool):
+            cands = [k for k in cands if REGISTRY[k].includes_current == includes_current]
+        else:
+            cands = [k for k in cands if not REGISTRY[k].includes_current] or cands
     if len(cands) == 1:
         return cands[0]
     if name in cands:

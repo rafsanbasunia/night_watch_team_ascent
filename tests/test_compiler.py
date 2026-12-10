@@ -141,11 +141,11 @@ def test_feature_window_and_current_check():
     assert strict_eq(f("f.failed_logins_45m", 45, None), leaf("f.failed_logins_45m", "gte", 2))
     # a 40-minute count rounded to the 45-minute keyword
     assert f("f.failed_logins_45m", 40, False)["fact"] == "unknown.feature"
-    # the text says the current event counts but the table row does not
-    assert f("f.failed_logins_45m", 45, True)["fact"] == "unknown.feature"
-    assert f("f.out_count_10m", 10, True)["fact"] == "unknown.feature"
-    # the row counts the current event but the text explicitly says it does not
-    assert f("f.agents_90m", 90, False)["fact"] == "unknown.feature"
+    # a single row for this meaning and window: it is the row, whatever the model
+    # reported for includes_current (that flag only separates twin rows)
+    assert f("f.failed_logins_45m", 45, True)["fact"] == "f.failed_logins_45m"
+    assert f("f.out_count_10m", 10, True)["fact"] == "f.out_count_10m"
+    assert f("f.agents_90m", 90, False)["fact"] == "f.agents_90m"
     assert f("f.agents_90m", 90, True)["fact"] == "f.agents_90m"
     # twins that differ only in the current-event rule
     assert f("f.out_sum_30m", 30, True)["fact"] == "f.out_sum_30m_inc"
