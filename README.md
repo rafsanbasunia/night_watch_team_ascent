@@ -2,6 +2,16 @@
 
 Real-time fraud rule engine for **BYTE CITY AI Hackathon, Mission 01** (RUET CSE Fest 2K27).
 
+## Submission
+
+| Item | Value |
+|---|---|
+| Base URL | https://nightwatch.teamascent.xyz |
+| Health check | `GET https://nightwatch.teamascent.xyz/health` → `200 {"status":"ok"}` |
+| Deployed commit | `e45674108112ac34410b2acf40198fcd229a7ae9` |
+
+Commits after the deployed one change only this README and test fixtures under `tests/`; the running code is exactly the deployed commit (`git diff e456741 HEAD -- app deploy requirements.txt` is empty).
+
 One HTTP service with two endpoints:
 
 | Method | Path | Purpose |
@@ -69,7 +79,35 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-`tests/test_delivery.py` replays the published practice night (Night 0) and a hand-made night delivered shuffled, duplicated, with gaps and in bursts.
+| File | What it covers |
+|---|---|
+| `tests/test_validation.py` | Every event type and each of the six `400` codes |
+| `tests/test_features.py` | Feature windows, keys, current-event rules and the 8 built-in facts |
+| `tests/test_evaluator.py` | Operators, missing-value and strict-type rules, priority, stop, rule combination |
+| `tests/test_compiler.py` | Outcome parsing, feature resolution, and live compilation of rule texts (skipped without a key) |
+| `tests/test_delivery.py` | Night 0 and a hand-made night through the HTTP app: shuffled, duplicated, with gaps, bursts and two sessions at once |
+
+Replayable nights (same format as the published Night 0), for `scripts/replay.py`:
+
+| File | Contents |
+|---|---|
+| `tests/night0.json` | The published practice night, with the organisers' expected answers |
+| `tests/night1.json` | Card testing, a fraud verdict marking a payee, freeze, hold capacity, a rules update |
+| `tests/night2.json` | The rule language's traps (type mismatch, undefined facts, `not` over a missing fact, empty lists, Bangla text) plus duplicates, a dropped event and an invalid event |
+| `tests/night3_last.json`, `tests/night3_strictest.json` | Several rules with different decisions matching one event, under each combine policy |
+
+Expected answers in `night1`–`night3` were worked out by hand from the problem statement; they are ours, not the organisers'.
+
+The same tests run on GitHub Actions (`.github/workflows/tests.yml`) for Python 3.11 and 3.12.
+
+## Design decisions and assumptions
+
+- **Ordering.** Events are buffered and applied strictly in `seq` order. A missing event is waited for until the oldest waiting event has been held for `gap_timeout_ms`; then the gap is given up and a late copy gets `409 STALE_SEQ`.
+- **Duplicates.** A delivery is identified by its whole JSON payload. The same payload gets the stored answer; a different payload at a known `seq` gets `409 PAYLOAD_MISMATCH`.
+- **Rule compilation.** One LLM call per enabled rule, in parallel, with a time budget below the 8-second limit. Code then re-derives the outcome from the fixed outcome words, checks every feature's window against the keyword table (anything the table does not define is treated as a missing fact), and validates the tree's shape. Compiled rules are cached by exact text.
+- **Partial compilation.** Rules that compile are installed even if another rule in the same ruleset fails; `422 COMPILATION_FAILED` is returned only when no enabled rule compiled.
+- **Several matching rules.** The documents do not say how the decisions of several matched rules combine. We assume the last matched rule decides and `reason_codes` lists one reason per matched rule in evaluation order (`COMBINE_POLICY=last`). `strictest` is implemented as the alternative.
+- **State.** In memory, one process. A restart loses the nights in progress, so the service runs as a single worker that is never restarted during evaluation.
 
 ## Tech stack and credits
 
